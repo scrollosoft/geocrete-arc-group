@@ -390,7 +390,8 @@ export const getBankTransactions = async (req, res, next) => {
         }
       }
 
-      const isCash = !cp.bank_account_id || String(cp.bank_account_id) === 'cash' || String(cp.payment_method || '').toLowerCase() === 'cash'
+      const hasRealAccount = cp.bank_account_id && bankMap.has(String(cp.bank_account_id))
+      const isCash = !hasRealAccount && (!cp.bank_account_id || String(cp.bank_account_id) === 'cash' || String(cp.payment_method || '').toLowerCase() === 'cash')
       const bankAccountId = isCash ? 'cash' : (cp.bank_account_id || null)
       const bankName = isCash ? 'Cash' : (cp.bank_name || (cp.bank_account_id ? bankMap.get(String(cp.bank_account_id))?.bank_name : null) || 'Bank Account')
       const siteText = cp.site_name || 'Construction Site'
@@ -486,7 +487,8 @@ export const getBankTransactions = async (req, res, next) => {
       const cat = (e.category || '').trim()
       const isLabour = cat.toLowerCase().includes('labour')
       const supplierParty = e.supplier_company || e.supplier_name || ''
-      const isCash = !e.bank_account_id || String(e.bank_account_id) === 'cash' || String(e.payment_method || '').toLowerCase() === 'cash'
+      const hasRealAccount = e.bank_account_id && bankMap.has(String(e.bank_account_id))
+      const isCash = !hasRealAccount && (!e.bank_account_id || String(e.bank_account_id) === 'cash' || String(e.payment_method || '').toLowerCase() === 'cash')
       const bankAccountId = isCash ? 'cash' : (e.bank_account_id || null)
       const bankName = isCash ? 'Cash' : (e.bank_name || (e.bank_account_id ? bankMap.get(String(e.bank_account_id))?.bank_name : null) || (e.payment_method || 'Direct Payment'))
 
@@ -565,7 +567,8 @@ export const getBankTransactions = async (req, res, next) => {
       const cTime = (wp.created_at_str || '').slice(11, 19) || '12:00:00'
       const parsedTime = formatActualDateTime(`${pDate} ${cTime}`, wp.payment_date_str)
       const title = 'Worker Advance Payment'
-      const isCash = !wp.bank_account_id || String(wp.bank_account_id) === 'cash' || String(wp.remarks || '').toLowerCase().includes('cash')
+      const hasRealAccount = wp.bank_account_id && bankMap.has(String(wp.bank_account_id))
+      const isCash = !hasRealAccount && (!wp.bank_account_id || String(wp.bank_account_id) === 'cash' || String(wp.remarks || '').toLowerCase().includes('cash'))
       const bankAccountId = isCash ? 'cash' : (wp.bank_account_id || null)
       const bankName = isCash ? 'Cash' : (wp.bank_name || (wp.bank_account_id ? bankMap.get(String(wp.bank_account_id))?.bank_name : null) || 'Bank Account')
       const tradeText = wp.trade ? ` (${wp.trade})` : ''
@@ -614,7 +617,8 @@ export const getBankTransactions = async (req, res, next) => {
         : pType === 'Final Settlement'
         ? 'Worker Final Settlement'
         : 'Worker Wage Payment'
-      const isCash = !wp.bank_account_id || String(wp.bank_account_id) === 'cash' || String(wp.payment_method || '').toLowerCase() === 'cash'
+      const hasRealAccount = wp.bank_account_id && bankMap.has(String(wp.bank_account_id))
+      const isCash = !hasRealAccount && (!wp.bank_account_id || String(wp.bank_account_id) === 'cash' || String(wp.payment_method || '').toLowerCase() === 'cash')
       const bankAccountId = isCash ? 'cash' : (wp.bank_account_id || null)
       const bankName = isCash ? 'Cash' : (wp.bank_name || (wp.bank_account_id ? bankMap.get(String(wp.bank_account_id))?.bank_name : null) || 'Bank Account')
       const tradeText = wp.trade ? ` (${wp.trade})` : ''

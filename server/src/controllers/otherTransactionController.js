@@ -159,7 +159,7 @@ export const createOtherTransaction = async (req, res, next) => {
       return res.status(400).json({ error: 'Please enter a valid amount greater than zero' })
     }
 
-    const isCashAccount = String(bankAccountId || '').toLowerCase() === 'cash' || String(paymentMethod || '').toLowerCase() === 'cash'
+    const isCashAccount = String(bankAccountId || '').toLowerCase() === 'cash' || (!bankAccountId && String(paymentMethod || '').toLowerCase() === 'cash')
 
     if (!bankAccountId && !isCashAccount) {
       return res.status(400).json({ error: 'Please select an Account' })
@@ -170,7 +170,7 @@ export const createOtherTransaction = async (req, res, next) => {
 
     if (!isCashAccount) {
       const [bankRows] = await conn.query(
-        'SELECT id, bank_name, balance FROM bank_accounts WHERE id = ? AND is_active = 1 LIMIT 1',
+        'SELECT id, bank_name, account_number, balance FROM bank_accounts WHERE id = ? AND is_active = 1 LIMIT 1',
         [bankAccountId]
       )
       if (bankRows.length === 0) {
@@ -179,6 +179,13 @@ export const createOtherTransaction = async (req, res, next) => {
       bank = bankRows[0]
       bankBalance = Number(bank.balance || 0)
     }
+
+    const isBankCash = Boolean(
+      bank && (
+        bank.account_number === 'CASH' ||
+        String(bank.bank_name || '').toLowerCase().includes('cash')
+      )
+    )
 
     const isSend = (paymentType || '').toLowerCase() === 'send'
     const isReceive = (paymentType || '').toLowerCase() === 'receive'
@@ -196,6 +203,13 @@ export const createOtherTransaction = async (req, res, next) => {
             error: `Insufficient cash balance. Available: ₹${cashSummary.balance.toLocaleString('en-IN')}, Requested: ₹${numAmount.toLocaleString('en-IN')}`,
           })
         }
+      } else if (isBankCash) {
+        // Cash account selected by numeric ID — check its actual balance
+        if (bankBalance < numAmount) {
+          return res.status(400).json({
+            error: `Insufficient cash balance. Available: ₹${Math.round(bankBalance).toLocaleString('en-IN')}, Requested: ₹${Math.round(numAmount).toLocaleString('en-IN')}`,
+          })
+        }
       } else if (bankBalance < numAmount) {
         return res.status(400).json({
           error: `Insufficient bank balance in ${bank.bank_name}. Available: ₹${Math.round(bankBalance).toLocaleString('en-IN')}, Requested: ₹${Math.round(numAmount).toLocaleString('en-IN')}`,
@@ -203,7 +217,7 @@ export const createOtherTransaction = async (req, res, next) => {
       }
     }
 
-    const validPaymentMethod = isCashAccount
+    const validPaymentMethod = (isCashAccount || isBankCash)
       ? 'Cash'
       : (['UPI', 'Cheque', 'Cash'].includes(paymentMethod) ? paymentMethod : (paymentMethod || 'UPI'))
     const cleanNote = (note || '').trim()
@@ -244,7 +258,6 @@ export const createOtherTransaction = async (req, res, next) => {
         await conn.query('UPDATE bank_accounts SET balance = balance + ? WHERE id = ?', [numAmount, bankAccountId])
       }
     }
-
     await conn.commit()
 
     const [newRows] = await pool.query(`
@@ -354,13 +367,13 @@ export const updateOtherTransaction = async (req, res, next) => {
     const cleanLedger = ledgerName !== undefined
       ? (ledgerName || '').trim()
       : (() => {
-          const rawTitle = existing.title || ''
-          const oldBase = oldIsSend ? 'Other - Send' : 'Other - Receive'
-          if (rawTitle.startsWith(oldBase + ' - ')) {
-            return rawTitle.slice((oldBase + ' - ').length).trim()
-          }
-          return ''
-        })()
+        const rawTitle = existing.title || ''
+        const oldBase = oldIsSend ? 'Other - Send' : 'Other - Receive'
+        if (rawTitle.startsWith(oldBase + ' - ')) {
+          return rawTitle.slice((oldBase + ' - ').length).trim()
+        }
+        return ''
+      })()
 
     const newType = newIsSend ? 'debit' : 'credit'
     const baseTxnTitle = newIsSend ? 'Other - Send' : 'Other - Receive'

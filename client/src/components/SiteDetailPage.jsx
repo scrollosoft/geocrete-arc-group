@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   ArrowLeft,
   MapPin,
@@ -54,6 +54,16 @@ export default function SiteDetailPage({
   const [loadingSuppliers, setLoadingSuppliers] = useState(false)
   const [loadingPayments, setLoadingPayments] = useState(false)
   const [loadingLabour, setLoadingLabour] = useState(false)
+
+  // Incremented by global data-mutation listener to re-fetch site data
+  const [siteRefreshKey, setSiteRefreshKey] = useState(0)
+
+  // Auto-refresh when any data mutation happens globally
+  useEffect(() => {
+    const handler = () => setSiteRefreshKey((k) => k + 1)
+    window.addEventListener('app:data-mutation', handler)
+    return () => window.removeEventListener('app:data-mutation', handler)
+  }, [])
 
   // Load site-specific materials, suppliers, expenses, and client payments
   useEffect(() => {
@@ -111,7 +121,7 @@ export default function SiteDetailPage({
     return () => {
       active = false
     }
-  }, [site?._id, site?.id])
+  }, [site?._id, site?.id, siteRefreshKey])
 
   // Keep site expenses in sync when expenses prop updates from App
   useEffect(() => {

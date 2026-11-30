@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   ArrowLeft,
   MapPin,
@@ -26,6 +26,10 @@ export default function SupplierDetailPage({
   const [currentPage, setPage]    = useState(1)
   const [pageSize, setPageSize]   = useState(10)
 
+  // Filters for Purchase History
+  const [statusFilter, setStatusFilter]     = useState('All Status')
+  const [materialFilter, setMaterialFilter] = useState('All Materials')
+
   // Record Payment modal state
   const [payModal, setPayModal]       = useState(false)
   const [payTarget, setPayTarget]     = useState(null) // specific purchase or null (bulk)
@@ -48,6 +52,13 @@ export default function SupplierDetailPage({
   }, [supplierId, siteId])
 
   useEffect(() => { load() }, [load])
+
+  // Auto-refresh when any data mutation happens globally (e.g. payment recorded elsewhere)
+  useEffect(() => {
+    const handler = () => { load() }
+    window.addEventListener('app:data-mutation', handler)
+    return () => window.removeEventListener('app:data-mutation', handler)
+  }, [load])
 
   const handleRecordPayment = async () => {
     if (!payTarget) return
@@ -82,6 +93,71 @@ export default function SupplierDetailPage({
     return `₹${num.toLocaleString('en-IN')}`
   }
 
+  const supplier  = data?.supplier || {}
+  const purchases = data?.purchases || []
+  const summary   = data?.summary || {}
+
+  const calculatePaymentStatus = (totalCost, paidAmount) => {
+    const cost = Number(totalCost) || 0
+    const paid = Number(paidAmount) || 0
+    if (cost > 0 && paid >= cost - 0.009) return 'Paid'
+    if (paid > 0.009) return 'Partial'
+    return 'Unpaid'
+  }
+
+  // Extract unique material names dynamically from the current supplier's purchase records
+  const materialOptions = useMemo(() => {
+    const set = new Set()
+    purchases.forEach((p) => {
+      const name = (p.materialName || '').trim()
+      if (name && name !== '—' && name !== '-') {
+        set.add(name)
+      }
+    })
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [purchases])
+
+  // Filter purchase history records by Payment Status and Material Name
+  const filteredPurchases = useMemo(() => {
+    return purchases.filter((p) => {
+      const cost = Number(p.totalCost !== undefined && p.totalCost !== null ? p.totalCost : (p.amount || 0))
+      const rawPaid = p.isExpense
+        ? Number(p.paidAmount || 0)
+        : Number(p.paidAmount !== undefined && p.paidAmount !== null ? p.paidAmount : (p.paymentStatus === 'Paid' ? cost : 0))
+      const rowPaid = Math.max(0, rawPaid)
+      const currentStatus = calculatePaymentStatus(cost, rowPaid)
+
+      // 1. Payment Status Filter
+      if (statusFilter !== 'All Status') {
+        if (currentStatus.toLowerCase() !== statusFilter.toLowerCase()) {
+          return false
+        }
+      }
+
+      // 2. Material Name Filter
+      if (materialFilter !== 'All Materials') {
+        const matName = (p.materialName || '').trim().toLowerCase()
+        if (matName !== materialFilter.trim().toLowerCase()) {
+          return false
+        }
+      }
+
+      return true
+    })
+  }, [purchases, statusFilter, materialFilter])
+
+  const totalPages = Math.max(1, Math.ceil(filteredPurchases.length / pageSize))
+  const activePage = Math.min(Math.max(1, currentPage), totalPages)
+  const start = (activePage - 1) * pageSize
+  const paginated = filteredPurchases.slice(start, start + pageSize)
+
+  const statusBadge = (status) => {
+    const s = (status || 'Unpaid').toLowerCase()
+    if (s === 'paid')    return <span className="sd-badge sd-badge-paid">Paid</span>
+    if (s === 'partial') return <span className="sd-badge sd-badge-partial">Partial</span>
+    return <span className="sd-badge sd-badge-pending">Unpaid</span>
+  }
+
   if (loading) {
     return (
       <div className="supplier-detail-loading">
@@ -98,20 +174,6 @@ export default function SupplierDetailPage({
         <button className="btn btn-settings-discard" onClick={onBack} style={{ marginTop: '16px' }}>← Back</button>
       </div>
     )
-  }
-
-  const { supplier, purchases = [], summary = {} } = data
-  const totalPages = Math.max(1, Math.ceil(purchases.length / pageSize))
-  const activePage = Math.min(Math.max(1, currentPage), totalPages)
-  const start = (activePage - 1) * pageSize
-  const paginated = purchases.slice(start, start + pageSize)
-
-  const statusBadge = (status) => {
-    const s = (status || 'Pending').toLowerCase()
-    if (s === 'paid')     return <span className="sd-badge sd-badge-paid">Paid</span>
-    if (s === 'partial')  return <span className="sd-badge sd-badge-partial">Partial</span>
-    if (s === 'overdue')  return <span className="sd-badge sd-badge-overdue">Overdue</span>
-    return <span className="sd-badge sd-badge-pending">Pending</span>
   }
 
   return (
@@ -197,12 +259,49 @@ export default function SupplierDetailPage({
 
       {/* Purchase History table */}
       <div className="sd-table-card">
-        <div className="sd-table-header">
+        <div className="sd-table-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <div className="sd-table-title">Purchase History</div>
             <div className="sd-table-subtitle">
               Complete financial history with {supplier.name}
             </div>
+          </div>
+
+          {/* Filters: Payment Status & Material Name */}
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {/* Filter 1: Payment Status */}
+            <select
+              className="suppliers-select-pill"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value)
+                setPage(1)
+              }}
+              style={{ minWidth: '130px' }}
+            >
+              <option value="All Status">All Status</option>
+              <option value="Paid">Paid</option>
+              <option value="Partial">Partial</option>
+              <option value="Unpaid">Unpaid</option>
+            </select>
+
+            {/* Filter 2: Material Name */}
+            <select
+              className="suppliers-select-pill"
+              value={materialFilter}
+              onChange={(e) => {
+                setMaterialFilter(e.target.value)
+                setPage(1)
+              }}
+              style={{ minWidth: '150px' }}
+            >
+              <option value="All Materials">All Materials</option>
+              {materialOptions.map((mat) => (
+                <option key={mat} value={mat}>
+                  {mat}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -210,31 +309,33 @@ export default function SupplierDetailPage({
           <table className="sites-table" style={{ width: '100%' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #E5EAF1' }}>
-                <th style={{ padding: '14px 20px', width: '11%' }}>DATE</th>
-                <th style={{ padding: '14px 20px', width: '20%' }}>DETAILS</th>
-                <th style={{ padding: '14px 20px', width: '12%' }}>REF NO.</th>
-                <th style={{ padding: '14px 20px', width: '12%', textAlign: 'right' }}>AMOUNT</th>
-                <th style={{ padding: '14px 20px', width: '12%', textAlign: 'right' }}>TOTAL PAID</th>
-                <th style={{ padding: '14px 20px', width: '12%', textAlign: 'right' }}>PENDING</th>
-                <th style={{ padding: '14px 20px', width: '10%', textAlign: 'center' }}>STATUS</th>
-                <th style={{ padding: '14px 20px', width: '11%', textAlign: 'center' }}>ACTION</th>
+                <th style={{ padding: '14px 20px', width: '12%' }}>DATE</th>
+                <th style={{ padding: '14px 20px', width: '24%' }}>DETAILS</th>
+                <th style={{ padding: '14px 20px', width: '14%' }}>REF NO.</th>
+                <th style={{ padding: '14px 20px', width: '13%', textAlign: 'right' }}>AMOUNT</th>
+                <th style={{ padding: '14px 20px', width: '13%', textAlign: 'right' }}>TOTAL PAID</th>
+                <th style={{ padding: '14px 20px', width: '13%', textAlign: 'right' }}>PENDING</th>
+                <th style={{ padding: '14px 20px', width: '11%', textAlign: 'center' }}>STATUS</th>
               </tr>
             </thead>
             <tbody>
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: 'center', padding: '48px 20px', color: '#70829F', fontSize: '14px' }}>
-                    No purchase records found for this supplier.
+                  <td colSpan="7" style={{ textAlign: 'center', padding: '48px 20px', color: '#70829F', fontSize: '14px' }}>
+                    {purchases.length === 0
+                      ? 'No purchase records found for this supplier.'
+                      : 'No purchase records found matching the selected filters.'}
                   </td>
                 </tr>
               ) : (
                 paginated.map((p) => {
-                  const cost = Number(p.totalCost || 0)
+                  const cost = Number(p.totalCost !== undefined && p.totalCost !== null ? p.totalCost : (p.amount || 0))
                   const rawPaid = p.isExpense
                     ? Number(p.paidAmount || 0)
                     : Number(p.paidAmount !== undefined && p.paidAmount !== null ? p.paidAmount : (p.paymentStatus === 'Paid' ? cost : 0))
-                  const rowPaid = Math.min(cost, Math.max(0, rawPaid))
+                  const rowPaid = Math.max(0, rawPaid)
                   const rowOutstanding = Math.max(0, cost - rowPaid)
+                  const rowStatus = calculatePaymentStatus(cost, rowPaid)
 
                   return (
                     <tr key={p._id} className="site-data-row">
@@ -266,21 +367,7 @@ export default function SupplierDetailPage({
                         {rowOutstanding > 0 ? `₹${rowOutstanding.toLocaleString('en-IN')}` : '—'}
                       </td>
                       <td style={{ padding: '14px 20px', textAlign: 'center' }}>
-                        {statusBadge(p.paymentStatus)}
-                      </td>
-                      <td style={{ padding: '14px 20px', textAlign: 'center' }}>
-                        {p.paymentStatus !== 'Paid' ? (
-                          <button
-                            type="button"
-                            className="sd-pay-btn"
-                            onClick={() => openPayModal(p)}
-                            title="Record payment for this purchase"
-                          >
-                            Pay
-                          </button>
-                        ) : (
-                          <span style={{ color: '#B0BFCF', fontSize: '12px' }}>—</span>
-                        )}
+                        {statusBadge(rowStatus)}
                       </td>
                     </tr>
                   )
@@ -294,7 +381,7 @@ export default function SupplierDetailPage({
         <TablePagination
           currentPage={activePage}
           pageSize={pageSize}
-          totalRecords={purchases.length}
+          totalRecords={filteredPurchases.length}
           onPageChange={setPage}
           onPageSizeChange={(newSize) => {
             setPageSize(newSize)

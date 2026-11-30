@@ -44,6 +44,7 @@ import { consultingService } from './services/consultingService.js'
 import { otherTransactionService } from './services/otherTransactionService.js'
 import { authService } from './services/authService.js'
 import { authStorage } from './services/api.js'
+import { notifyDataMutation } from './utils/refreshBus.js'
 
 const getInitialTab = () => {
   try {
@@ -198,6 +199,7 @@ export default function App() {
   const [materialsRefreshTrigger, setMaterialsRefreshTrigger] = useState(0)
   const [isAddClientOpen, setIsAddClientOpen] = useState(false)
   const [clientRefreshTrigger, setClientRefreshTrigger] = useState(0)
+  const [txnRefreshTrigger, setTxnRefreshTrigger] = useState(0)
   const [notification, setNotification] = useState(null)
   const [selectedSupplierId, setSelectedSupplierId] = useState(null)
   const [selectedSiteForDetail, setSelectedSiteForDetail] = useState(null)
@@ -549,6 +551,30 @@ export default function App() {
     setClientRefreshTrigger((prev) => prev + 1)
   }, [loadBankAccounts, loadSites, loadExpenses, loadLabour, loadSuppliers])
 
+  // ── Global Automatic Refresh ─────────────────────────────────────────────────
+  // Fires after every successful POST / PUT / PATCH / DELETE across the entire app.
+  // Uses the debounced event from refreshBus.js (via api.js interceptor + fileService).
+  const refreshAllData = useCallback(() => {
+    loadBankAccounts()
+    loadSites()
+    loadExpenses()
+    loadLabour()
+    loadSuppliers()
+    loadConsulting()
+    loadOtherTransactions()
+    setMaterialsRefreshTrigger((prev) => prev + 1)
+    setSupplierRefreshTrigger((prev) => prev + 1)
+    setClientRefreshTrigger((prev) => prev + 1)
+    setTxnRefreshTrigger((prev) => prev + 1)
+  }, [loadBankAccounts, loadSites, loadExpenses, loadLabour, loadSuppliers, loadConsulting, loadOtherTransactions])
+
+  useEffect(() => {
+    const handler = () => refreshAllData()
+    window.addEventListener('app:data-mutation', handler)
+    return () => window.removeEventListener('app:data-mutation', handler)
+  }, [refreshAllData])
+  // ── End Global Automatic Refresh ─────────────────────────────────────────────
+
   const handleScrollToAddExpense = () => {
     setIsAddExpenseOpen(true)
   }
@@ -734,6 +760,7 @@ export default function App() {
               loading={loadingAccounts}
               onRefreshAccounts={loadBankAccounts}
               showNotification={setNotification}
+              globalRefreshTrigger={txnRefreshTrigger}
             />
           ) : activeTab === 'files' ? (
             <FilesPage showNotification={setNotification} />

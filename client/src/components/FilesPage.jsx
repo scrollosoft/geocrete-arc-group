@@ -163,6 +163,13 @@ export default function FilesPage({ showNotification }) {
     fetchFiles()
   }, [fetchFiles])
 
+  // Auto-refresh when any data mutation happens globally
+  useEffect(() => {
+    const handler = () => { fetchFiles() }
+    window.addEventListener('app:data-mutation', handler)
+    return () => window.removeEventListener('app:data-mutation', handler)
+  }, [fetchFiles])
+
   // Handle file upload
   const handleUploadFiles = async (fileList) => {
     if (!fileList || fileList.length === 0) return

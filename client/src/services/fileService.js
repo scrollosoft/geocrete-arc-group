@@ -1,4 +1,5 @@
 import { authStorage } from './api.js'
+import { notifyDataMutation } from '../utils/refreshBus.js'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
@@ -34,7 +35,9 @@ export const fileService = {
       const err = await res.json().catch(() => ({}))
       throw new Error(err.error || 'Failed to upload file')
     }
-    return res.json()
+    const result = await res.json()
+    notifyDataMutation({ endpoint: '/files', method: 'POST' })
+    return result
   },
 
   async deleteFile(id) {
@@ -49,7 +52,9 @@ export const fileService = {
       const err = await res.json().catch(() => ({}))
       throw new Error(err.error || 'Failed to delete file')
     }
-    return res.json()
+    const result = await res.json()
+    notifyDataMutation({ endpoint: '/files', method: 'DELETE' })
+    return result
   },
 
   getViewUrl(id) {
