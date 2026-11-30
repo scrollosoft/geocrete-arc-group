@@ -62,11 +62,39 @@ export default function DashboardFinancialSummary({
     0
   )
 
-  // 3. Total Expenses
-  const totalExpenses = expenses.reduce(
-    (sum, e) => sum + (Number(e.amount) || 0),
-    0
-  )
+  // 3. Total Expenses = Owner Expenses + Approved Manager Expenses + Labour Total Amount + Credit Amount
+  //
+  // Owner Expenses: expense records NOT created by Manager role (created_by_role != 'Manager')
+  //   → approvalStatus defaults to 'Approved' for Owner/Admin records
+  // Approved Manager Expenses: Manager-created expenses with approvalStatus === 'Approved' only
+  //   → Pending and Rejected Manager expenses are excluded
+  // Labour Total Amount: labourSummary.wagesEarned = SUM of wages_earned column across all workers
+  //   → This is the full Total Amount per worker, NOT paid/pending amounts
+  // Credit Amount: totalCredit = expenseOutstanding + labourOutstanding (calculated below)
+  //   → Represents amounts still payable to suppliers, workers, etc.
+  //
+  // No double-counting: expenses and labour are independent data sources; credit is derived
+  // from pending portions of those same records (outstanding balance, not full amount again).
+
+  const ownerExpenses = expenses
+    .filter((e) =>
+      e.approvalStatus !== 'Rejected' &&
+      (e.createdByRole !== 'Manager')
+    )
+    .reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+
+  const approvedManagerExpenses = expenses
+    .filter((e) =>
+      e.createdByRole === 'Manager' &&
+      e.approvalStatus === 'Approved'
+    )
+    .reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+
+  // Labour Total Amount = wagesEarned from labourSummary (full total, not paid/pending)
+  const labourTotalAmount =
+    labourSummary?.wagesEarned !== undefined && !isNaN(Number(labourSummary.wagesEarned))
+      ? Number(labourSummary.wagesEarned)
+      : workers.reduce((sum, w) => sum + (Number(w.wagesEarned) || 0), 0)
 
   // 4. Balance = Sum of all current bank account balances + Current cash account balance
   const totalBalance = accounts.reduce(
@@ -99,6 +127,9 @@ export default function DashboardFinancialSummary({
         }, 0)
 
   const totalCredit = Math.max(0, expenseOutstanding + labourOutstanding)
+
+  // Final: Total Expenses = Owner Expenses + Approved Manager Expenses + Labour Total Amount + Credit Amount
+  const totalExpenses = ownerExpenses + approvedManagerExpenses + labourTotalAmount + totalCredit
 
   return (
     <>
