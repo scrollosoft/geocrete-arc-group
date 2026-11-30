@@ -100,6 +100,13 @@ export default function SiteOwnerDetailPage({
     loadData()
   }, [loadData])
 
+  // Auto-refresh when any data mutation happens globally
+  useEffect(() => {
+    const handler = () => { loadData() }
+    window.addEventListener('app:data-mutation', handler)
+    return () => window.removeEventListener('app:data-mutation', handler)
+  }, [loadData])
+
   const handleRecordPayment = async (e) => {
     e.preventDefault()
     setPayError('')

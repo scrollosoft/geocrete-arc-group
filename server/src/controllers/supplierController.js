@@ -147,26 +147,35 @@ export const getSupplierPurchases = async (req, res, next) => {
     expQuery += ` ORDER BY e.date DESC`
     const [expRows] = await pool.query(expQuery, expParams)
 
-    const expensePurchases = expRows.map((e) => ({
-      _id: `exp-${e.id}`,
-      id: `exp-${e.id}`,
-      rawId: e.id,
-      materialId: e.material_id ? String(e.material_id) : null,
-      siteId: e.site_id ? String(e.site_id) : null,
-      createdByRole: e.created_by_role,
-      approvalStatus: e.approval_status,
-      isExpense: true,
-      refNumber: `EXP-${new Date(e.date).toISOString().slice(0, 10).replace(/-/g, '')}-${String(e.id).padStart(4, '0')}`,
-      purchaseDate: e.date ? new Date(e.date).toLocaleDateString('en-GB') : null,
-      site: e.site_name ? { name: e.site_name } : null,
-      materialName: e.category || 'Equipment / Services',
-      category: e.category || 'General',
-      totalCost: Number(e.amount || 0),
-      paidAmount: Number(e.paid_amount || 0),
-      paymentStatus: (e.status === 'Paid' || Number(e.paid_amount || 0) >= Number(e.amount || 0))
-        ? 'Paid'
-        : Number(e.paid_amount || 0) > 0 ? 'Partial' : 'Pending',
-    }))
+    const expensePurchases = expRows.map((e) => {
+      const totalCost = Number(e.amount || 0)
+      const paidAmount = Number(e.paid_amount || 0)
+      let paymentStatus = 'Unpaid'
+      if (totalCost > 0 && paidAmount >= totalCost - 0.009) {
+        paymentStatus = 'Paid'
+      } else if (paidAmount > 0.009) {
+        paymentStatus = 'Partial'
+      }
+
+      return {
+        _id: `exp-${e.id}`,
+        id: `exp-${e.id}`,
+        rawId: e.id,
+        materialId: e.material_id ? String(e.material_id) : null,
+        siteId: e.site_id ? String(e.site_id) : null,
+        createdByRole: e.created_by_role,
+        approvalStatus: e.approval_status,
+        isExpense: true,
+        refNumber: `EXP-${new Date(e.date).toISOString().slice(0, 10).replace(/-/g, '')}-${String(e.id).padStart(4, '0')}`,
+        purchaseDate: e.date ? new Date(e.date).toLocaleDateString('en-GB') : null,
+        site: e.site_name ? { name: e.site_name } : null,
+        materialName: e.category || 'Equipment / Services',
+        category: e.category || 'General',
+        totalCost,
+        paidAmount,
+        paymentStatus,
+      }
+    })
 
     // Deduplicate: If an expense has a corresponding material already in materials list
     // (e.g. linked by material_id, or same manager expense already folded into materials),
@@ -185,7 +194,28 @@ export const getSupplierPurchases = async (req, res, next) => {
       return true
     })
 
-    const allPurchases = [...materials, ...nonDuplicateExpensePurchases]
+    const allPurchases = [...materials, ...nonDuplicateExpensePurchases].map((p) => {
+      const cost = Number(p.totalCost !== undefined && p.totalCost !== null ? p.totalCost : (p.amount || 0))
+      const rawPaid = p.isExpense
+        ? Number(p.paidAmount || 0)
+        : Number(p.paidAmount !== undefined && p.paidAmount !== null ? p.paidAmount : (p.paymentStatus === 'Paid' ? cost : 0))
+
+      const rowPaid = Math.max(0, rawPaid)
+      let paymentStatus = 'Unpaid'
+      if (cost > 0 && rowPaid >= cost - 0.009) {
+        paymentStatus = 'Paid'
+      } else if (rowPaid > 0.009) {
+        paymentStatus = 'Partial'
+      }
+
+      return {
+        ...p,
+        totalCost: cost,
+        paidAmount: rowPaid,
+        outstandingAmount: Math.max(0, cost - rowPaid),
+        paymentStatus,
+      }
+    })
 
     let totalPurchase = 0
     let totalPaid = 0

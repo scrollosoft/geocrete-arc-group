@@ -136,7 +136,7 @@ export default function OtherForm({
     }
 
     const isCash = String(formData.bankAccountId || '').toLowerCase() === 'cash' || selectedBank?.isCash
-    const payloadBankAccountId = isCash ? 'cash' : Number(formData.bankAccountId)
+    const payloadBankAccountId = isCash && selectedBank?.id ? Number(selectedBank.id) : (isCash ? 'cash' : Number(formData.bankAccountId))
     const submittedLedger = formData.ledgerName.trim()
 
     setSubmitting(true)

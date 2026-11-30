@@ -33,6 +33,7 @@ export default function PaymentsPage({
   loading = false,
   onRefreshAccounts,
   showNotification,
+  globalRefreshTrigger = 0,
 }) {
   const [isAddBankOpen, setIsAddBankOpen] = useState(false)
   const [editingBank, setEditingBank] = useState(null)
@@ -42,6 +43,15 @@ export default function PaymentsPage({
   const [isBankTransferOpen, setIsBankTransferOpen] = useState(false)
   const [txnRefreshTrigger, setTxnRefreshTrigger] = useState(0)
 
+  // When the global refresh fires (e.g. from App.jsx), bump our local txn trigger too
+  const prevGlobalRef = React.useRef(0)
+  React.useEffect(() => {
+    if (globalRefreshTrigger !== prevGlobalRef.current) {
+      prevGlobalRef.current = globalRefreshTrigger
+      setTxnRefreshTrigger((prev) => prev + 1)
+    }
+  }, [globalRefreshTrigger])
+
   const defaultColors = ['#3980FF', '#00B67A', '#07577A', '#FF9900']
 
   // Separate Cash accounts from Bank accounts
@@ -49,7 +59,7 @@ export default function PaymentsPage({
   const bankAccounts = (accounts || []).filter((a) => !a.isCash && !String(a.bankName || '').toLowerCase().includes('cash') && a.id !== 'cash')
 
   // Calculate empty bank slots to fill the standard row layout
-  const displayBankAccounts = bankAccounts.slice(0, 4)
+  const displayBankAccounts = bankAccounts
   const emptySlotsCount = Math.max(0, 3 - (displayBankAccounts.length + cashAccounts.length - 1))
 
   const handleBankCreated = async () => {

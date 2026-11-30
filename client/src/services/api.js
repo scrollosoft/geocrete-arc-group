@@ -1,3 +1,5 @@
+import { notifyDataMutation } from '../utils/refreshBus.js'
+
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
 const TOKEN_KEY = 'geocrete_auth_token'
@@ -52,6 +54,16 @@ export async function request(endpoint, options = {}) {
     }
     const errorMsg = data?.error || response.statusText || 'Request failed'
     throw new Error(errorMsg)
+  }
+
+  // Automatically notify global refresh bus on successful mutations (POST, PUT, PATCH, DELETE)
+  // Exclude auth verify/login which do not change business data
+  const method = String(options.method || 'GET').toUpperCase()
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const isAuthOnly = endpoint.startsWith('/auth/verify') || endpoint.startsWith('/auth/login')
+    if (!isAuthOnly) {
+      notifyDataMutation({ endpoint, method })
+    }
   }
 
   return data
