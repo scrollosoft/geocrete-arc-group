@@ -181,7 +181,8 @@ export const createConsulting = async (req, res, next) => {
     }
 
     const validPaymentMode = paymentMode || 'UPI'
-    const isCashAccount = validPaymentMode === 'Cash' || String(bankAccountId || '').toLowerCase() === 'cash'
+    const hasRealBankAccount = Boolean(bankAccountId) && String(bankAccountId).toLowerCase() !== 'cash' && !isNaN(Number(bankAccountId))
+    const isCashAccount = !hasRealBankAccount && (validPaymentMode === 'Cash' || String(bankAccountId || '').toLowerCase() === 'cash')
 
     let validBankId = null
     if (!isCashAccount && bankAccountId) {
@@ -344,7 +345,9 @@ export const updateConsulting = async (req, res, next) => {
     }
 
     const validPaymentMode = paymentMode !== undefined ? paymentMode : existing.payment_mode
-    const isCashAccount = validPaymentMode === 'Cash' || String(bankAccountId || '').toLowerCase() === 'cash'
+    const targetBankCheck = bankAccountId !== undefined ? bankAccountId : existing.bank_account_id
+    const hasRealBankAccount = Boolean(targetBankCheck) && String(targetBankCheck).toLowerCase() !== 'cash' && !isNaN(Number(targetBankCheck))
+    const isCashAccount = !hasRealBankAccount && (validPaymentMode === 'Cash' || String(targetBankCheck || '').toLowerCase() === 'cash')
 
     let validBankId = null
     if (!isCashAccount) {
@@ -548,7 +551,8 @@ export const recordConsultingPayment = async (req, res, next) => {
     }
 
     const validPaymentMode = paymentMode || 'UPI'
-    const isCashAccount = validPaymentMode === 'Cash' || String(bankAccountId || '').toLowerCase() === 'cash'
+    const hasRealBankAccount = Boolean(bankAccountId) && String(bankAccountId).toLowerCase() !== 'cash' && !isNaN(Number(bankAccountId))
+    const isCashAccount = !hasRealBankAccount && (validPaymentMode === 'Cash' || String(bankAccountId || '').toLowerCase() === 'cash')
 
     let validBankId = null
     if (!isCashAccount) {

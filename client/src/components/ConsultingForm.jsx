@@ -55,11 +55,9 @@ export default function ConsultingForm({
     }
 
     if (name === 'paymentMode') {
-      const isCash = value === 'Cash'
       setFormData((prev) => ({
         ...prev,
         paymentMode: value,
-        bankAccountId: isCash ? 'cash' : (prev.bankAccountId === 'cash' ? initialBankId : prev.bankAccountId),
       }))
       if (errorMessage) setErrorMessage('')
       return
@@ -123,7 +121,8 @@ export default function ConsultingForm({
       return
     }
 
-    const isCashAccount = formData.paymentMode === 'Cash' || String(formData.bankAccountId || '').toLowerCase() === 'cash'
+    const hasRealBankAccount = Boolean(formData.bankAccountId) && String(formData.bankAccountId).toLowerCase() !== 'cash' && !isNaN(Number(formData.bankAccountId))
+    const isCashAccount = !hasRealBankAccount && (formData.paymentMode === 'Cash' || String(formData.bankAccountId || '').toLowerCase() === 'cash')
     if (numReceived > 0 && !formData.bankAccountId && !isCashAccount) {
       setErrorMessage('Please select a Bank Name / Account for the received payment.')
       return
@@ -137,8 +136,8 @@ export default function ConsultingForm({
         mobileNumber: cleanMobile,
         totalAmount: numTotal,
         receivedAmount: numReceived,
-        paymentMode: isCashAccount ? 'Cash' : formData.paymentMode,
-        bankAccountId: isCashAccount ? null : (formData.bankAccountId ? Number(formData.bankAccountId) : null),
+        paymentMode: formData.paymentMode || (isCashAccount ? 'Cash' : 'UPI'),
+        bankAccountId: hasRealBankAccount ? Number(formData.bankAccountId) : null,
         remark: formData.remark.trim(),
       }
 
@@ -274,11 +273,9 @@ export default function ConsultingForm({
     const { name, value } = e.target
 
     if (name === 'paymentMode') {
-      const isCash = value === 'Cash'
       setPayFormData((prev) => ({
         ...prev,
         paymentMode: value,
-        bankAccountId: isCash ? 'cash' : (prev.bankAccountId === 'cash' ? initialBankId : prev.bankAccountId),
       }))
       if (payErrorMessage) setPayErrorMessage('')
       return
@@ -334,7 +331,8 @@ export default function ConsultingForm({
       }
     }
 
-    const isCashAccount = payFormData.paymentMode === 'Cash' || String(payFormData.bankAccountId || '').toLowerCase() === 'cash'
+    const hasRealBankAccount = Boolean(payFormData.bankAccountId) && String(payFormData.bankAccountId).toLowerCase() !== 'cash' && !isNaN(Number(payFormData.bankAccountId))
+    const isCashAccount = !hasRealBankAccount && (payFormData.paymentMode === 'Cash' || String(payFormData.bankAccountId || '').toLowerCase() === 'cash')
     if (!isCashAccount && !payFormData.bankAccountId) {
       setPayErrorMessage('Please select a Bank Name / Account for the payment.')
       return
@@ -344,9 +342,9 @@ export default function ConsultingForm({
     try {
       const payload = {
         amount: numAmount,
-        bankAccountId: isCashAccount ? null : Number(payFormData.bankAccountId),
+        bankAccountId: hasRealBankAccount ? Number(payFormData.bankAccountId) : null,
         paymentDate: payFormData.paymentDate,
-        paymentMode: isCashAccount ? 'Cash' : payFormData.paymentMode,
+        paymentMode: payFormData.paymentMode || (isCashAccount ? 'Cash' : 'UPI'),
         remarks: payFormData.remark.trim(),
         remark: payFormData.remark.trim(),
       }

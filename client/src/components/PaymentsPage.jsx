@@ -56,6 +56,7 @@ export default function PaymentsPage({
 
   // Separate Cash accounts from Bank accounts
   const cashAccounts = (accounts || []).filter((a) => a.isCash || String(a.bankName || '').toLowerCase().includes('cash') || a.id === 'cash')
+  const cashAccount = cashAccounts[0] || null
   const bankAccounts = (accounts || []).filter((a) => !a.isCash && !String(a.bankName || '').toLowerCase().includes('cash') && a.id !== 'cash')
 
   // Calculate empty bank slots to fill the standard row layout

@@ -59,12 +59,13 @@ export default function BankTransferForm({
     return source.map((b) => {
       const isCash = b.isCash || String(b.id || b._id).toLowerCase() === 'cash'
       if (isCash) {
+        const realId = b.id || b._id || 'cash'
         return {
           ...b,
-          id: 'cash',
-          _id: 'cash',
-          bankName: 'Cash Account (Cash in Hand)',
-          bank_name: 'Cash Account (Cash in Hand)',
+          id: realId,
+          _id: realId,
+          bankName: b.bankName || b.bank_name || 'Cash Account (Cash in Hand)',
+          bank_name: b.bank_name || b.bankName || 'Cash Account (Cash in Hand)',
           isCash: true,
         }
       }
