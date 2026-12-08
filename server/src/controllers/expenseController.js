@@ -26,7 +26,7 @@ export const getExpenses = async (req, res, next) => {
       endDate,
       search,
       limit: limit ? Number(limit) : undefined,
-      skip:  skip  ? Number(skip)  : undefined,
+      skip: skip ? Number(skip) : undefined,
       createdByRole: filterRole,
       createdBy: filterCreatedBy,
     })
@@ -75,7 +75,7 @@ export const createExpense = async (req, res, next) => {
     }
 
     const numQuantity = Number(quantity)
-    const numRate     = Number(ratePerUnit)
+    const numRate = Number(ratePerUnit)
 
     if (isNaN(numQuantity) || numQuantity <= 0) {
       return res.status(400).json({ error: 'Valid quantity greater than 0 is required' })
@@ -85,8 +85,8 @@ export const createExpense = async (req, res, next) => {
       return res.status(400).json({ error: 'Valid rate per unit is required' })
     }
 
-    const calculatedAmount  = Number((numQuantity * numRate).toFixed(2))
-    const parsedPaid        = Number(paidAmount) || 0
+    const calculatedAmount = Number((numQuantity * numRate).toFixed(2))
+    const parsedPaid = Number(paidAmount) || 0
 
     if (parsedPaid < 0) {
       return res.status(400).json({ error: 'Paid amount cannot be negative' })
@@ -101,9 +101,10 @@ export const createExpense = async (req, res, next) => {
       return res.status(400).json({ error: 'Please select a bank account.' })
     }
 
-    const isCashAccount = String(bankAccountId || '').toLowerCase() === 'cash' || String(paymentMethod || '').toLowerCase() === 'cash'
-    const finalBankAccountId = isCashAccount ? null : (bankAccountId ? Number(bankAccountId) : null)
-    const finalPaymentMethod = isCashAccount ? 'Cash' : (paymentMethod || 'Bank Transfer')
+    const hasRealBankAccount = Boolean(bankAccountId) && String(bankAccountId).toLowerCase() !== 'cash' && !isNaN(Number(bankAccountId))
+    const isCashAccount = !hasRealBankAccount && (String(bankAccountId || '').toLowerCase() === 'cash' || String(paymentMethod || '').toLowerCase() === 'cash')
+    const finalBankAccountId = hasRealBankAccount ? Number(bankAccountId) : null
+    const finalPaymentMethod = paymentMethod || (isCashAccount ? 'Cash' : 'Bank Transfer')
 
     const calculatedPending = Number((calculatedAmount - parsedPaid).toFixed(2))
 
@@ -281,12 +282,12 @@ export const updateExpense = async (req, res, next) => {
     const oldBankAccountId = existingExpense.bankAccountId || null
     const wasApplied = Boolean(existingExpense.appliedToMaterial)
 
-    const quantity    = req.body.quantity    !== undefined ? Number(req.body.quantity)    : existingExpense.quantity
+    const quantity = req.body.quantity !== undefined ? Number(req.body.quantity) : existingExpense.quantity
     const ratePerUnit = req.body.ratePerUnit !== undefined ? Number(req.body.ratePerUnit) : existingExpense.ratePerUnit
-    const paidAmount  = req.body.paidAmount  !== undefined ? Number(req.body.paidAmount)  : existingExpense.paidAmount
+    const paidAmount = req.body.paidAmount !== undefined ? Number(req.body.paidAmount) : existingExpense.paidAmount
     const newBankAccountId = req.body.bankAccountId !== undefined ? (req.body.bankAccountId || null) : oldBankAccountId
 
-    const newAmount  = Number((quantity * ratePerUnit).toFixed(2))
+    const newAmount = Number((quantity * ratePerUnit).toFixed(2))
     const newPending = Math.max(0, Number((newAmount - paidAmount).toFixed(2)))
     const newCategory = req.body.category !== undefined ? req.body.category : oldCategory
     const newSiteId = req.body.site !== undefined ? req.body.site : oldSiteId
@@ -307,10 +308,10 @@ export const updateExpense = async (req, res, next) => {
       ...req.body,
       quantity,
       ratePerUnit,
-      amount:        newAmount,
+      amount: newAmount,
       paidAmount,
       pendingAmount: newPending,
-      status:        newStatus,
+      status: newStatus,
       appliedToMaterial: shouldApply ? 1 : 0,
       bankAccountId: newBankAccountId,
     }
@@ -402,7 +403,7 @@ export const updateExpense = async (req, res, next) => {
           sets.push(`${col} = ?`)
           let val = updateData[apiKey]
           if (apiKey === 'date') val = new Date(val).toISOString().slice(0, 10)
-          if (['quantity','ratePerUnit','amount','paidAmount','pendingAmount','appliedToMaterial'].includes(apiKey)) val = Number(val)
+          if (['quantity', 'ratePerUnit', 'amount', 'paidAmount', 'pendingAmount', 'appliedToMaterial'].includes(apiKey)) val = Number(val)
           if ((apiKey === 'supplier' || apiKey === 'bankAccountId' || apiKey === 'fileId') && !val) val = null
           if (apiKey === 'fileId' && val) val = Number(val)
           if (['attachmentPath', 'attachmentName'].includes(apiKey) && !val) val = null
@@ -620,9 +621,10 @@ export const recordExpensePayment = async (req, res, next) => {
       })
     }
 
-    const isCashAccount = String(bankAccountId || '').toLowerCase() === 'cash' || String(paymentMethod || '').toLowerCase() === 'cash'
-    const finalBankAccountId = isCashAccount ? null : (bankAccountId ? Number(bankAccountId) : null)
-    const finalPaymentMethod = isCashAccount ? 'Cash' : (paymentMethod || 'Bank Transfer')
+    const hasRealBankAccount = Boolean(bankAccountId) && String(bankAccountId).toLowerCase() !== 'cash' && !isNaN(Number(bankAccountId))
+    const isCashAccount = !hasRealBankAccount && (String(bankAccountId || '').toLowerCase() === 'cash' || String(paymentMethod || '').toLowerCase() === 'cash')
+    const finalBankAccountId = hasRealBankAccount ? Number(bankAccountId) : null
+    const finalPaymentMethod = paymentMethod || (isCashAccount ? 'Cash' : 'Bank Transfer')
 
     // 2. Validate balance and deduct (Cash or Bank)
     if (isCashAccount) {
@@ -823,11 +825,13 @@ export const approveExpense = async (req, res, next) => {
     const calculatedAmount = Number(existingExpense.amount) || 0
     const bankAccountId = existingExpense.bankAccountId
     const paymentMethod = existingExpense.paymentMethod || 'Bank Transfer'
-    const isCashAccount =
+    const hasRealBankAccount = Boolean(bankAccountId) && String(bankAccountId).toLowerCase() !== 'cash' && !isNaN(Number(bankAccountId))
+    const isCashAccount = !hasRealBankAccount && (
       String(bankAccountId || '').toLowerCase() === 'cash' ||
       String(paymentMethod || '').toLowerCase() === 'cash'
-    const finalBankAccountId = isCashAccount ? null : (bankAccountId ? Number(bankAccountId) : null)
-    const finalPaymentMethod = isCashAccount ? 'Cash' : (paymentMethod || 'Bank Transfer')
+    )
+    const finalBankAccountId = hasRealBankAccount ? Number(bankAccountId) : null
+    const finalPaymentMethod = paymentMethod || (isCashAccount ? 'Cash' : 'Bank Transfer')
     const expenseCategory = existingExpense.category || 'Material'
     const shouldApplyToMaterial = isQualifyingMaterialPurchase(expenseCategory, expenseCategory)
     const siteId = existingExpense.site?._id || existingExpense.site
